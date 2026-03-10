@@ -76,3 +76,34 @@ def get_entries(entry_type):
     except Exception as e:
         print(f"Fetch Error: {e}")
         return []
+    
+def get_temporal_echoes():
+    """
+    Retrieves One-Line entries from specific past milestones:
+    Exactly 7 days ago, 30 days ago, and exactly 1 year ago.
+    """
+    milestones = {
+        "Last Week": "-7 days",
+        "Last Month": "-30 days",
+        "Last Year": "-1 year"
+    }
+    
+    echoes = {}
+    
+    try:
+        with sqlite3.connect(DB_NAME) as conn:
+            cursor = conn.cursor()
+            for label, period in milestones.items():
+                query = f"""
+                    SELECT m.created_at, t.content 
+                    FROM master_logs m
+                    JOIN one_line_logs t ON m.id = t.log_id
+                    WHERE DATE(m.created_at) = DATE('now', '{period}')
+                """
+                cursor.execute(query)
+                result = cursor.fetchone()
+                echoes[label] = result if result else (None, "No entry found for this milestone.")
+        return echoes
+    except Exception as e:
+        print(f"Echo Error: {e}")
+        return {}

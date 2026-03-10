@@ -1,5 +1,5 @@
 import streamlit as st
-from engine import save_to_db, get_entries # Update your import
+from engine import save_to_db, get_entries, get_temporal_echoes # Update your import
 
 # 1. Page Config
 st.set_page_config(page_title="Sentinel MVP", layout="centered")
@@ -72,4 +72,38 @@ with tab_diary:
 
 # --- ONE LINE TAB (Placeholder for now) ---
 with tab_one:
-    st.info("We will build the 5-Year 'One Line' view here next.")
+    st.header("One Line a Day: Time Machine")
+    
+    # 1. Input Section
+    with st.form("one_line_form", clear_on_submit=True):
+        content = st.text_input("What is the core thought for today?")
+        if st.form_submit_button("Commit to History"):
+            if content:
+                save_to_db('one_line', content)
+                st.success("Saved.")
+
+    st.markdown("---")
+    st.subheader("Temporal Echoes")
+    
+    # 2. Retrieval Section
+    echoes = get_temporal_echoes()
+    
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        st.metric("Last Week", "7 Days Ago")
+        date, text = echoes.get("Last Week")
+        st.caption(date if date else "N/A")
+        st.write(text)
+
+    with col2:
+        st.metric("Last Month", "30 Days Ago")
+        date, text = echoes.get("Last Month")
+        st.caption(date if date else "N/A")
+        st.write(text)
+
+    with col3:
+        st.metric("Last Year", "365 Days Ago")
+        date, text = echoes.get("Last Year")
+        st.caption(date if date else "N/A")
+        st.write(text)
