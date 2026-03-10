@@ -1,0 +1,8 @@
+# Database (Your private data)
+*.db
+
+# Environment/System
+.env
+.DS_Store
+__pycache__/
+.streamlit/
