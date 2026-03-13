@@ -1,86 +1,104 @@
 import sqlite3
 import uuid
+from config import DB_NAME, MODULE_CONFIG
 
-DB_NAME = "entries.db"
+def get_or_create_day(date_str):
+    """
+    Ensures a date entry exists in the parent 'days' table.
+    Returns the unique UUID (day_id) for that date.
+    """
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM days WHERE date = ?", (date_str,))
+        result = cursor.fetchone()
+        
+        if result:
+            return result[0]
+        else:
+            new_id = str(uuid.uuid4())
+            cursor.execute("INSERT INTO days (id, date) VALUES (?, ?)", (new_id, date_str))
+            conn.commit()
+            return new_id
 
-def save_to_db(entry_type, content):
+def save_entry(entry_type, date_str, **data):
     """
-    Unified function to save any entry.
-    entry_type: 'one_line', 'productivity', or 'diary'
-    content: The text from the UI
+    The Universal Saver.
+    - Dynamically builds SQL based on the keys passed in **data.
+    - Automatically handles the Parent (days) -> Child (module) relationship.
     """
-    if not content or content.strip() == "":
-        return False, "Content cannot be empty."
+    config = MODULE_CONFIG.get(entry_type)
+    if not config:
+        return False, f"Unknown entry type: {entry_type}"
+
+    # Validation: Ensure 'content' isn't just whitespace if provided
+    if 'content' in data and (not data['content'] or data['content'].strip() == ""):
+        return False, "Error: Content cannot be empty."
 
     try:
+        # Step 1: Ensure the 'day' exists and get its ID
+        day_id = get_or_create_day(date_str)
+        table = config['table']
+        
         with sqlite3.connect(DB_NAME) as conn:
-            # Step 0: Ensure Foreign Keys work
-            conn.execute("PRAGMA foreign_keys = ON;")
             cursor = conn.cursor()
             
-            # Step 1: Create IDs (Using UUIDs for future-proofing)
-            master_id = str(uuid.uuid4())
-            entry_id = str(uuid.uuid4())
+            # Step 2: Check if an entry already exists for this day in the child table
+            cursor.execute(f"SELECT id FROM {table} WHERE day_id = ?", (day_id,))
+            existing = cursor.fetchone()
 
-            # Step 2: Insert into Master Table
-            cursor.execute(
-                "INSERT INTO master_logs (id, entry_type) VALUES (?, ?)", 
-                (master_id, entry_type)
-            )
-            
-            # Step 3: Map type to specific table
-            table_map = {
-                'one_line': 'one_line_logs',
-                'productivity': 'productivity_logs',
-                'diary': 'diary_entries'
-            }
-            target_table = table_map[entry_type]
-            
-            # Step 4: Insert into Module Table
-            cursor.execute(
-                f"INSERT INTO {target_table} (id, log_id, content) VALUES (?, ?, ?)", 
-                (entry_id, master_id, content)
-            )
-            
+            # Separate keys (columns) and values for SQL construction
+            columns = list(data.keys())
+            values = list(data.values())
+
+            if existing:
+                # UPDATE: Dynamic generation: "SET col1 = ?, col2 = ?"
+                set_clause = ", ".join([f"{col} = ?" for col in columns])
+                query = f"UPDATE {table} SET {set_clause} WHERE day_id = ?"
+                cursor.execute(query, values + [day_id])
+                message = f"Existing {entry_type} updated."
+            else:
+                # INSERT: Dynamic generation: "(id, day_id, col1, col2) VALUES (?, ?, ?, ?)"
+                all_cols = ["id", "day_id"] + columns
+                placeholders = ", ".join(["?" for _ in all_cols])
+                query = f"INSERT INTO {table} ({', '.join(all_cols)}) VALUES ({placeholders})"
+                cursor.execute(query, [str(uuid.uuid4()), day_id] + values)
+                message = f"New {entry_type} saved."
+                
             conn.commit()
-            return True, "Saved successfully!"
+            return True, message
             
     except Exception as e:
         return False, f"Database Error: {str(e)}"
-    
+
 def get_entries(entry_type):
     """
-    Fetches all entries for a specific type, 
-    joining the master_logs with the specific module table.
+    Retrieves all history for a module by joining with the 'days' table.
     """
-    table_map = {
-        'one_line': 'one_line_logs',
-        'productivity': 'productivity_logs',
-        'diary': 'diary_entries'
-    }
-    target_table = table_map.get(entry_type)
+    config = MODULE_CONFIG.get(entry_type)
+    if not config:
+        return []
+    
+    table = config['table']
 
     try:
         with sqlite3.connect(DB_NAME) as conn:
             cursor = conn.cursor()
-            # The 'JOIN' operation: Connecting Master (Timestamp) with Module (Content)
+            # Join module (Child) with days (Parent) to get the actual calendar date
             query = f"""
-                SELECT m.created_at, t.content 
-                FROM master_logs m
-                JOIN {target_table} t ON m.id = t.log_id
-                WHERE m.entry_type = ?
-                ORDER BY m.created_at DESC
+                SELECT d.date, t.content 
+                FROM days d
+                JOIN {table} t ON d.id = t.day_id
+                ORDER BY d.date DESC
             """
-            cursor.execute(query, (entry_type,))
+            cursor.execute(query)
             return cursor.fetchall()
     except Exception as e:
-        print(f"Fetch Error: {e}")
+        print(f"Retrieval Error: {e}")
         return []
-    
-def get_temporal_echoes():
+
+def get_temporal_echoes(current_date):
     """
-    Retrieves One-Line entries from specific past milestones:
-    Exactly 7 days ago, 30 days ago, and exactly 1 year ago.
+    Finds One-Line entries from 7 days ago, 30 days ago, and 1 year ago.
     """
     milestones = {
         "Last Week": "-7 days",
@@ -94,16 +112,17 @@ def get_temporal_echoes():
         with sqlite3.connect(DB_NAME) as conn:
             cursor = conn.cursor()
             for label, period in milestones.items():
-                query = f"""
-                    SELECT m.created_at, t.content 
-                    FROM master_logs m
-                    JOIN one_line_logs t ON m.id = t.log_id
-                    WHERE DATE(m.created_at) = DATE('now', '{period}')
+                # SQLite DATE function handles the temporal math
+                query = """
+                    SELECT d.date, t.content 
+                    FROM days d
+                    JOIN one_line_logs t ON d.id = t.day_id
+                    WHERE d.date = DATE(?, ?)
                 """
-                cursor.execute(query)
+                cursor.execute(query, (current_date, period))
                 result = cursor.fetchone()
-                echoes[label] = result if result else (None, "No entry found for this milestone.")
+                echoes[label] = result if result else (None, "Nothing logged for this milestone.")
         return echoes
     except Exception as e:
-        print(f"Echo Error: {e}")
+        print(f"Time-Machine Error: {e}")
         return {}
