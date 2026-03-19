@@ -1,5 +1,6 @@
 import sqlite3
 import uuid
+from datetime import datetime, timedelta, time
 from config import DB_NAME, MODULE_CONFIG
 
 def get_or_create_day(date_str):
@@ -126,3 +127,79 @@ def get_temporal_echoes(current_date):
     except Exception as e:
         print(f"Time-Machine Error: {e}")
         return {}
+    
+def get_config_value(key):
+    """Helper to fetch a single value from app_metadata."""
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT value FROM app_metadata WHERE key = ?", (key,))
+        result = cursor.fetchone()
+        return result[0] if result else None
+
+def get_logical_date():
+    """
+    Calculates the 'Logical Day' based on the rollover offset.
+    If current time is before the rollover (e.g., 01:30 AM < 04:30 AM),
+    it returns yesterday's date.
+    """
+    now = datetime.now()
+    rollover_str = get_config_value('day_rollover_time') or "00:00"
+    
+    # Convert "04:30" string to a time object
+    h, m = map(int, rollover_str.split(':'))
+    rollover_time = time(h, m)
+
+    # Compare current time with rollover time
+    if now.time() < rollover_time:
+        # We are in the "Night Owl" window, return yesterday
+        logical_day = now.date() - timedelta(days=1)
+    else:
+        # We are in the standard day window
+        logical_day = now.date()
+        
+    return str(logical_day)
+
+def is_night_owl():
+    """
+    Checks if the current system time is within the 'Night Owl' window 
+    (after midnight but before the rollover time).
+    """
+    now = datetime.now()
+    rollover_str = get_config_value('day_rollover_time') or "00:00"
+    h, m = map(int, rollover_str.split(':'))
+    rollover_time = time(h, m)
+    
+    # Since time objects are compared from 00:00, this correctly
+    # identifies the window between midnight and your offset.
+    return now.time() < rollover_time
+
+def get_day_name(date_str):
+    """Returns the full day name (e.g., 'Monday') for a given YYYY-MM-DD string."""
+    dt = datetime.strptime(date_str, '%Y-%m-%d')
+    return dt.strftime('%A')
+
+def get_entry_content(entry_type, date_str):
+    """
+    Fetches the content for a specific entry type on a specific date.
+    Returns the content string if found, otherwise None.
+    """
+    config = MODULE_CONFIG.get(entry_type)
+    if not config:
+        return None
+    
+    table = config['table']
+    try:
+        with sqlite3.connect(DB_NAME) as conn:
+            cursor = conn.cursor()
+            query = f"""
+                SELECT t.content 
+                FROM {table} t
+                JOIN days d ON t.day_id = d.id
+                WHERE d.date = ?
+            """
+            cursor.execute(query, (date_str,))
+            result = cursor.fetchone()
+            return result[0] if result else None
+    except Exception as e:
+        print(f"Error fetching existing content: {e}")
+        return None
