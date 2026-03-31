@@ -30,18 +30,8 @@ MODULE_CONFIG = {
 OFFICE_TEMPLATE = """DATE: 
 DAY: 
 
-SLEEP_HOURS: 
-SLEEP_QUALITY (1–5): 
-
-ENERGY_MORNING (1–5): 
-ENERGY_AFTERNOON (1–5): 
-ENERGY_NIGHT (1–5): 
-
-CAFFEINE: 
-0 / 1 / 2 / 3+ 
-
-MOOD (1–5): 
-DAY_RATING (1–5): 
+GENERAL_NOTES
+- 
 
 ACTIVITY LOG
 
@@ -67,33 +57,36 @@ DISTRACTION_TYPES
 [ ] social media
 [ ] browsing
 [ ] whatsapp
+[ ] day dreaming about situations in the future 
+    without taking any meaningful actions towards 
+    making that a reality
 [ ] private_browser 
 [ ] solo_reset (BM) 
 [ ] anxiety_loops
 [ ] other:
 
 BIGGEST_BLOCKER: 
-
-GENERAL_NOTES
-- 
 """
+
+# SLEEP_HOURS: 
+# SLEEP_QUALITY (1–5): 
+
+# ENERGY_MORNING (1–5): 
+# ENERGY_AFTERNOON (1–5): 
+# ENERGY_NIGHT (1–5): 
+
+# CAFFEINE: 
+# 0 / 1 / 2 / 3+ 
+
+# MOOD (1–5): 
+# DAY_RATING (1–5): 
 
 # Non-Office Days Template
 NON_OFFICE_TEMPLATE = """DATE: 
 DAY: 
 
-SLEEP_HOURS: 
-SLEEP_QUALITY (1–5): 
-
-ENERGY_MORNING (1–5): 
-ENERGY_AFTERNOON (1–5): 
-ENERGY_NIGHT (1–5): 
-
-CAFFEINE: 
-0 / 1 / 2 / 3+ 
-
-MOOD (1–5): 
-DAY_RATING (1–5): 
+GENERAL_NOTES
+- 
 
 ACTIVITY LOG
 
@@ -119,13 +112,13 @@ DISTRACTION_TYPES
 [ ] social media
 [ ] browsing
 [ ] whatsapp
+[ ] day dreaming about situations in the future 
+    without taking any meaningful actions towards 
+    making that a reality
 [ ] private_browser
 [ ] solo_reset (BM) 
 [ ] anxiety_loops
 [ ] other:
 
 BIGGEST_BLOCKER: 
-
-GENERAL_NOTES
-- 
 """
